@@ -1,0 +1,43 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id           String        @id @default(uuid())
+  guestId      String?       @unique
+  email        String?       @unique
+  pokemoedas   Int           @default(100)
+  faiscas      Int           @default(0)
+  gemas        Int           @default(0)
+  createdAt    DateTime      @default(now())
+  battles      BattleResult[]
+  draftSeeds   DraftSeed[]
+}
+
+model DraftSeed {
+  id          String    @id @default(uuid())
+  seed        String    @unique
+  userId      String?
+  user        User?     @relation(fields: [userId], references: [id])
+  expiresAt   DateTime
+  used        Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+}
+
+model BattleResult {
+  id          String    @id @default(uuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id])
+  seedId      String
+  winner      String
+  jornadaId   Int
+  score       String
+  eventLog    Json
+  createdAt   DateTime  @default(now())
+
+  @@index([userId, jornadaId, createdAt])
+}
