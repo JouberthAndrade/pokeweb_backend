@@ -10,14 +10,12 @@ const MAX_ROUNDS = 50
 export function selectBestMove(attacker: Combatant, defender: Combatant): BattleMove {
   const damaging = attacker.moves.filter(m => m.damageClass !== 'status')
   const pool = damaging.length > 0 ? damaging : attacker.moves
-  return pool.reduce((best, m) => {
-    const score = (mv: BattleMove) =>
-      mv.power *
-      (attacker.pokemon.types.includes(mv.type) ? 1.5 : 1) *
-      getTypeEffectiveness(mv.type, defender.pokemon.types) *
-      ((mv.accuracy ?? 100) / 100)
-    return score(m) > score(best) ? m : best
-  }, pool[0])
+  const score = (mv: BattleMove) =>
+    mv.power *
+    (attacker.pokemon.types.includes(mv.type) ? 1.5 : 1) *
+    getTypeEffectiveness(mv.type, defender.pokemon.types) *
+    ((mv.accuracy ?? 100) / 100)
+  return pool.reduce((best, m) => (score(m) > score(best) ? m : best), pool[0])
 }
 
 function attack(
@@ -77,6 +75,7 @@ function attack(
   events.push(ev)
 }
 
+// Contrato: player/trainer devem ser Combatants recém-construídos — resolveSlot os muta.
 export function resolveSlot(
   slot: number,
   player: Combatant,

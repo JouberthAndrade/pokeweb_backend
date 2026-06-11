@@ -66,10 +66,13 @@ describe('resolveSlot', () => {
   it('respeita o cap de 50 rodadas declarando vencedor por % de HP', () => {
     const weak = mkMove({ power: 0 })
     const player = mk(1, 100, [weak])
+    player.maxHp = 5000
+    player.currentHp = 5000
     const trainer = mk(2, 50, [weak])
-    trainer.currentHp = 100 // treinador com menos HP% → jogador vence no cap (se chegar lá)
+    trainer.maxHp = 5000
+    trainer.currentHp = 4000 // menos HP% → jogador vence no cap
     const r = resolveSlot(1, player, trainer, noSyn, null, mulberry32(3))
-    expect(r.rounds).toBeLessThanOrEqual(50)
+    expect(r.rounds).toBe(50)
     expect(r.winner).toBe('player')
   })
 })
