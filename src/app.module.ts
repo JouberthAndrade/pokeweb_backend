@@ -5,6 +5,7 @@ import { RedisModule } from './redis/redis.module'
 import { DraftModule } from './draft/draft.module'
 import { BattleModule } from './battle/battle.module'
 import { LeaderboardModule } from './leaderboard/leaderboard.module'
+import { MovesModule } from './moves/moves.module'
 
 @Module({
   imports: [
@@ -14,6 +15,7 @@ import { LeaderboardModule } from './leaderboard/leaderboard.module'
     DraftModule,
     BattleModule,
     LeaderboardModule,
+    MovesModule,
   ],
 })
 export class AppModule {}

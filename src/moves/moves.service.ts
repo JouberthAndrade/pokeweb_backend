@@ -13,6 +13,8 @@ export class MovesService {
     private readonly client: PokeapiClient,
   ) {}
 
+  // WARN: sem dedupe de chamadas em voo — misses concorrentes do mesmo id duplicam fetch/upsert.
+  // Seguro no uso atual (warm-up sequencial + resolução que monta combatentes em série).
   // L1 (memória) → L3 (Prisma) → PokéAPI (persiste no caminho de volta)
   async getBattleMoves(pokemonId: number, pokemonTypes: string[]): Promise<BattleMove[]> {
     const memo = this.l1.get(pokemonId)
