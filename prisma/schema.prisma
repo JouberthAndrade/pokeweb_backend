@@ -7,15 +7,16 @@ datasource db {
 }
 
 model User {
-  id           String        @id @default(uuid())
-  guestId      String?       @unique
-  email        String?       @unique
-  pokemoedas   Int           @default(100)
-  faiscas      Int           @default(0)
-  gemas        Int           @default(0)
-  createdAt    DateTime      @default(now())
-  battles      BattleResult[]
-  draftSeeds   DraftSeed[]
+  id             String          @id @default(uuid())
+  guestId        String?         @unique
+  email          String?         @unique
+  pokemoedas     Int             @default(100)
+  faiscas        Int             @default(0)
+  gemas          Int             @default(0)
+  createdAt      DateTime        @default(now())
+  battles        BattleResult[]
+  draftSeeds     DraftSeed[]
+  battleSessions BattleSession[]
 }
 
 model DraftSeed {
@@ -52,6 +53,7 @@ enum SessionState {
 model BattleSession {
   id            String        @id @default(uuid())
   userId        String
+  user          User          @relation(fields: [userId], references: [id])
   leagueId      Int
   stage         Int           // 1=oitavas 2=quartas 3=semifinal 4=final
   seed          String        // UUID para RNG determinístico
