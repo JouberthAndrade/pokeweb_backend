@@ -26,8 +26,8 @@ const move: BattleMove = {
   meta: { ailment: null, ailmentChance: 0, critRate: 0, drain: 0 },
 }
 
-// rng fixo: primeiro valor = crítico (0.99 => sem crit), segundo = variância (0 => 85%)
-const rngNoCritMinVar = (() => { const v = [0.99, 0]; return () => v.shift() ?? 0 })()
+// Factory para criar RNGs: primeiro valor = crítico (0.99 => sem crit), segundo = variância (0 => 85%)
+const mkRng = (...values: number[]) => { const v = [...values]; return () => v.shift() ?? 0 }
 
 describe('calcDamage', () => {
   it('aplica fórmula base + STAB + efetividade + variância mínima', () => {
@@ -35,17 +35,16 @@ describe('calcDamage', () => {
     const def = mkCombatant({ types: ['Grass'] })
     // base = ((2*50/5+2)*90*(100/100))/50+2 = 41.6
     // STAB 1.5 => 62.4 | efetividade 2 => 124.8 | sem crit | variância 85% => 106.08
-    const r = calcDamage(atk, def, move, emptySynergy, rngNoCritMinVar)
+    const r = calcDamage(atk, def, move, emptySynergy, mkRng(0.99, 0))
     expect(r.damage).toBe(106)
     expect(r.crit).toBe(false)
     expect(r.effectiveness).toBe(2)
   })
 
   it('crítico multiplica por 1.5', () => {
-    const rngCrit = (() => { const v = [0, 0]; return () => v.shift() ?? 0 })()
     const atk = mkCombatant({ types: ['Fire'] })
     const def = mkCombatant({ types: ['Grass'] })
-    const r = calcDamage(atk, def, move, emptySynergy, rngCrit)
+    const r = calcDamage(atk, def, move, emptySynergy, mkRng(0, 0))
     expect(r.crit).toBe(true)
     expect(r.damage).toBe(159) // floor(124.8 * 1.5 * 0.85) = floor(159.12)
   })
@@ -54,8 +53,7 @@ describe('calcDamage', () => {
     const atk = mkCombatant({ types: ['Electric'] })
     const def = mkCombatant({ types: ['Ground'] })
     const eMove = { ...move, type: 'Electric' }
-    const rng = (() => { const v = [0.99, 0]; return () => v.shift() ?? 0 })()
-    const r = calcDamage(atk, def, eMove, emptySynergy, rng)
+    const r = calcDamage(atk, def, eMove, emptySynergy, mkRng(0.99, 0))
     expect(r.damage).toBe(0)
     expect(r.effectiveness).toBe(0)
   })
@@ -65,8 +63,7 @@ describe('calcDamage', () => {
     const atk = mkCombatant({ types: ['Fire'] })
     atk.modifiers.attack = 0.85 // ex.: debuff de assinatura
     const def = mkCombatant({ types: ['Grass'] })
-    const rng = (() => { const v = [0.99, 0]; return () => v.shift() ?? 0 })()
-    const r = calcDamage(atk, def, move, syn, rng)
+    const r = calcDamage(atk, def, move, syn, mkRng(0.99, 0))
     expect(r.damage).toBe(Math.floor(106.08 * 1.15 * 0.85))
   })
 
@@ -75,8 +72,7 @@ describe('calcDamage', () => {
     atk.status = { kind: 'burn', counter: 0 }
     const def = mkCombatant({ types: ['Grass'] })
     const phys = { ...move, damageClass: 'physical' as const }
-    const rng = (() => { const v = [0.99, 0]; return () => v.shift() ?? 0 })()
-    const r = calcDamage(atk, def, phys, emptySynergy, rng)
+    const r = calcDamage(atk, def, phys, emptySynergy, mkRng(0.99, 0))
     expect(r.damage).toBe(53) // floor(106.08 * 0.5)
   })
 })
