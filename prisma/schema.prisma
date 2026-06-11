@@ -41,3 +41,49 @@ model BattleResult {
 
   @@index([userId, jornadaId, createdAt])
 }
+
+enum SessionState {
+  AWAITING_POSITION
+  RESOLVING
+  COMPLETED
+  EXPIRED
+}
+
+model BattleSession {
+  id            String        @id @default(uuid())
+  userId        String
+  leagueId      Int
+  stage         Int           // 1=oitavas 2=quartas 3=semifinal 4=final
+  seed          String        // UUID para RNG determinístico
+  state         SessionState  @default(AWAITING_POSITION)
+  draftSnapshot Json          // number[5] — ids do draft do jogador na criação
+  playerSlots   Json?         // number[5] — ordem enviada no posicionamento
+  trainerSlots  Json          // number[5] — gerado pelo servidor na criação
+  result        String?       // 'PLAYER_WIN' | 'TRAINER_WIN'
+  score         Json?         // { player: number, trainer: number }
+  synergyBundle Json?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  expiresAt     DateTime
+  events        BattleEvent[]
+
+  @@index([userId, createdAt])
+}
+
+model BattleEvent {
+  id        String        @id @default(uuid())
+  sessionId String
+  sequence  Int
+  type      String        // SESSION_CREATED | POSITION_SET | SYNERGY_ACTIVATED | SLOT_RESOLVED | STATUS_APPLIED | BATTLE_ENDED
+  payload   Json
+  createdAt DateTime      @default(now())
+  session   BattleSession @relation(fields: [sessionId], references: [id])
+
+  @@unique([sessionId, sequence])
+}
+
+model PokemonBattleMoves {
+  pokemonId Int      @id
+  moves     Json     // BattleMove[] (até 4) já selecionados
+  cachedAt  DateTime @default(now())
+}
