@@ -27,7 +27,9 @@ export interface BattleOutcome {
 }
 
 export function seedToInt(seed: string): number {
-  return parseInt(seed.replace(/-/g, '').slice(0, 8), 16)
+  const n = parseInt(seed.replace(/-/g, '').slice(0, 8), 16)
+  if (Number.isNaN(n)) throw new Error(`Seed inválida para RNG: ${seed}`)
+  return n
 }
 
 @Injectable()
@@ -68,6 +70,7 @@ export class BattleResolverService {
   }
 
   // synergies=null para o time do treinador (sinergia é só do draft do jogador)
+  // IMPORTANTE: buildCombatant nunca deve consumir rng — a ordem de consumo do stream é parte do contrato de replay (RF-B2).
   private async buildCombatant(p: PokemonRecord, synergies: SynergyBundle | null): Promise<Combatant> {
     const statMult = synergies?.statMultipliers[p.id] ?? 1
     const hpMult = (synergies?.globalHpMultiplier ?? 1) * (synergies?.hpMultipliers[p.id] ?? 1) * statMult

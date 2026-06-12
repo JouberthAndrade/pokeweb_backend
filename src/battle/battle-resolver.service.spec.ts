@@ -47,4 +47,10 @@ describe('BattleResolverService', () => {
     const b = await svc.resolveBattle({ ...base, seed: '22222222-0000-0000-0000-000000000000' })
     expect(JSON.stringify(a.slots)).not.toEqual(JSON.stringify(b.slots))
   })
+
+  it('rejeita seed inválida', async () => {
+    await expect(svc.resolveBattle({
+      seed: 'zzzz', playerSlots: playerIds, trainerSlots: trainerIds, signature: null,
+    })).rejects.toThrow('Seed inválida')
+  })
 })
