@@ -11,23 +11,28 @@ const baseSession = {
 }
 
 function buildPrisma(session: unknown) {
-  return {
+  const tx = {
     battleSession: {
       create: jest.fn().mockResolvedValue(baseSession),
+      update: jest.fn().mockResolvedValue(undefined),
+    },
+    battleEvent: {
+      create: jest.fn().mockResolvedValue(undefined),
+      createMany: jest.fn().mockResolvedValue(undefined),
+    },
+  }
+  const prisma = {
+    battleSession: {
       findUnique: jest.fn().mockResolvedValue(session),
       update: jest.fn().mockImplementation(({ data }) => Promise.resolve({ ...baseSession, ...data })),
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
     battleEvent: {
-      create: jest.fn().mockResolvedValue(undefined),
-      createMany: jest.fn().mockResolvedValue(undefined),
       findMany: jest.fn().mockResolvedValue([]),
     },
-    $transaction: jest.fn().mockImplementation((fn: (tx: unknown) => unknown) => fn({
-      battleSession: { update: jest.fn() },
-      battleEvent: { createMany: jest.fn() },
-    })),
+    $transaction: jest.fn().mockImplementation((fn: (t: unknown) => unknown) => fn(tx)),
   } as unknown as PrismaService
+  return { prisma, tx }
 }
 
 const resolverStub = {
@@ -41,33 +46,38 @@ describe('BattleSessionService.position — anticheat', () => {
   const valid = { sessionId: 's1', userId: 'u1', playerSlots: [1, 4, 7, 10, 13] }
 
   it('403 quando o userId não é o dono', async () => {
-    const svc = new BattleSessionService(buildPrisma(baseSession), resolverStub)
+    const { prisma } = buildPrisma(baseSession)
+    const svc = new BattleSessionService(prisma, resolverStub)
     await expect(svc.position({ ...valid, userId: 'intruso' })).rejects.toThrow(ForbiddenException)
   })
 
   it('409 quando a sessão não está AWAITING_POSITION', async () => {
-    const svc = new BattleSessionService(buildPrisma({ ...baseSession, state: 'COMPLETED' }), resolverStub)
+    const { prisma } = buildPrisma({ ...baseSession, state: 'COMPLETED' })
+    const svc = new BattleSessionService(prisma, resolverStub)
     await expect(svc.position(valid)).rejects.toThrow(ConflictException)
   })
 
   it('400 quando há id fora do draft', async () => {
-    const svc = new BattleSessionService(buildPrisma(baseSession), resolverStub)
+    const { prisma } = buildPrisma(baseSession)
+    const svc = new BattleSessionService(prisma, resolverStub)
     await expect(svc.position({ ...valid, playerSlots: [1, 4, 7, 10, 99] })).rejects.toThrow(BadRequestException)
   })
 
   it('400 quando há ids repetidos', async () => {
-    const svc = new BattleSessionService(buildPrisma(baseSession), resolverStub)
+    const { prisma } = buildPrisma(baseSession)
+    const svc = new BattleSessionService(prisma, resolverStub)
     await expect(svc.position({ ...valid, playerSlots: [1, 1, 7, 10, 13] })).rejects.toThrow(BadRequestException)
   })
 
   it('410 quando a sessão expirou', async () => {
     const expired = { ...baseSession, expiresAt: new Date(Date.now() - 1000) }
-    const svc = new BattleSessionService(buildPrisma(expired), resolverStub)
+    const { prisma } = buildPrisma(expired)
+    const svc = new BattleSessionService(prisma, resolverStub)
     await expect(svc.position(valid)).rejects.toThrow(GoneException)
   })
 
   it('happy path: resolve, persiste resultado e devolve outcome', async () => {
-    const prisma = buildPrisma(baseSession)
+    const { prisma, tx } = buildPrisma(baseSession)
     const svc = new BattleSessionService(prisma, resolverStub)
     const r = await svc.position(valid)
     expect(r.result).toBe('PLAYER_WIN')
@@ -76,12 +86,49 @@ describe('BattleSessionService.position — anticheat', () => {
         where: expect.objectContaining({ id: 's1', state: 'AWAITING_POSITION' }),
       }),
     )
+    expect(tx.battleEvent.createMany).toHaveBeenCalled()
+    expect(tx.battleSession.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ state: 'COMPLETED' }) }),
+    )
   })
 
   it('transição atômica falhou (corrida) => 409', async () => {
-    const prisma = buildPrisma(baseSession)
+    const { prisma } = buildPrisma(baseSession)
     ;(prisma.battleSession.updateMany as jest.Mock).mockResolvedValue({ count: 0 })
     const svc = new BattleSessionService(prisma, resolverStub)
     await expect(svc.position(valid)).rejects.toThrow(ConflictException)
+  })
+
+  it('falha do resolver devolve sessão para AWAITING_POSITION e propaga erro', async () => {
+    const { prisma } = buildPrisma(baseSession)
+    const failingResolver = {
+      resolveBattle: jest.fn().mockRejectedValue(new Error('boom')),
+    } as unknown as BattleResolverService
+    const svc = new BattleSessionService(prisma, failingResolver)
+    await expect(svc.position(valid)).rejects.toThrow('boom')
+    expect(prisma.battleSession.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { state: 'AWAITING_POSITION' } }),
+    )
+  })
+})
+
+describe('BattleSessionService.create', () => {
+  it('400 quando o draft não tem 5 ids distintos', async () => {
+    const { prisma } = buildPrisma(baseSession)
+    const svc = new BattleSessionService(prisma, resolverStub)
+    await expect(svc.create({ userId: 'u1', leagueId: 1, stage: 1, draftPokemonIds: [1, 1, 2, 3, 4] }))
+      .rejects.toThrow(BadRequestException)
+    await expect(svc.create({ userId: 'u1', leagueId: 1, stage: 1, draftPokemonIds: [1, 2, 3] }))
+      .rejects.toThrow(BadRequestException)
+  })
+
+  it('happy path: cria sessão, evento seq 0, e não expõe trainerSlots/seed', async () => {
+    const { prisma } = buildPrisma(baseSession)
+    const svc = new BattleSessionService(prisma, resolverStub)
+    const r = await svc.create({ userId: 'u1', leagueId: 1, stage: 1, draftPokemonIds: [1, 4, 7, 10, 13] })
+    expect(r.sessionId).toBe('s1')
+    expect(r.trainerThemeTypes.length).toBeGreaterThan(0)
+    expect(r).not.toHaveProperty('trainerSlots')
+    expect(r).not.toHaveProperty('seed')
   })
 })

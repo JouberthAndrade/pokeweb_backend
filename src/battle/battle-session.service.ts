@@ -38,23 +38,27 @@ export class BattleSessionService {
     const teamRng = mulberry32(seedToInt(seed) + 1)
     const trainerTeam = generateTrainerTeam(input.leagueId, input.stage, teamRng)
 
-    const session = await this.prisma.battleSession.create({
-      data: {
-        userId: input.userId,
-        leagueId: input.leagueId,
-        stage: input.stage,
-        seed,
-        draftSnapshot: input.draftPokemonIds as object,
-        trainerSlots: trainerTeam.map(p => p.id) as object,
-        expiresAt: new Date(Date.now() + SESSION_TTL_MS),
-      },
-    })
+    const session = await this.prisma.$transaction(async tx => {
+      const created = await tx.battleSession.create({
+        data: {
+          userId: input.userId,
+          leagueId: input.leagueId,
+          stage: input.stage,
+          seed,
+          draftSnapshot: input.draftPokemonIds as object,
+          trainerSlots: trainerTeam.map(p => p.id) as object,
+          expiresAt: new Date(Date.now() + SESSION_TTL_MS),
+        },
+      })
 
-    await this.prisma.battleEvent.create({
-      data: {
-        sessionId: session.id, sequence: 0, type: 'SESSION_CREATED',
-        payload: { leagueId: input.leagueId, stage: input.stage } as object,
-      },
+      await tx.battleEvent.create({
+        data: {
+          sessionId: created.id, sequence: 0, type: 'SESSION_CREATED',
+          payload: { leagueId: input.leagueId, stage: input.stage } as object,
+        },
+      })
+
+      return created
     })
 
     // trainerSlots NÃO são expostos — o jogador só vê tema/quantidade (PRD US-2.1)
@@ -90,37 +94,43 @@ export class BattleSessionService {
     })
     if (transition.count === 0) throw new ConflictException('Sessão já está sendo resolvida')
 
-    const outcome = await this.resolver.resolveBattle({
-      seed: session.seed,
-      playerSlots: input.playerSlots,
-      trainerSlots: session.trainerSlots as number[],
-      signature: null, // assinatura de líder entra no Plano 2
-    })
-
-    await this.prisma.$transaction(async tx => {
-      await tx.battleEvent.createMany({
-        data: [
-          { sessionId: session.id, sequence: 1, type: 'POSITION_SET', payload: { playerSlots: input.playerSlots } as object },
-          { sessionId: session.id, sequence: 2, type: 'SYNERGY_ACTIVATED', payload: { synergies: outcome.synergyBundle.activeSynergies } as object },
-          ...outcome.slots.map((slot, i) => ({
-            sessionId: session.id, sequence: 3 + i, type: 'SLOT_RESOLVED',
-            payload: JSON.parse(JSON.stringify(slot)) as object,
-          })),
-          { sessionId: session.id, sequence: 3 + outcome.slots.length, type: 'BATTLE_ENDED', payload: { result: outcome.result, score: outcome.score } as object },
-        ],
+    try {
+      const outcome = await this.resolver.resolveBattle({
+        seed: session.seed,
+        playerSlots: input.playerSlots,
+        trainerSlots: session.trainerSlots as number[],
+        signature: null, // assinatura de líder entra no Plano 2
       })
-      await tx.battleSession.update({
-        where: { id: session.id },
-        data: {
-          state: 'COMPLETED',
-          result: outcome.result,
-          score: outcome.score as object,
-          synergyBundle: JSON.parse(JSON.stringify(outcome.synergyBundle)) as object,
-        },
-      })
-    })
 
-    return { sessionId: session.id, ...outcome }
+      await this.prisma.$transaction(async tx => {
+        await tx.battleEvent.createMany({
+          data: [
+            { sessionId: session.id, sequence: 1, type: 'POSITION_SET', payload: { playerSlots: input.playerSlots } as object },
+            { sessionId: session.id, sequence: 2, type: 'SYNERGY_ACTIVATED', payload: { synergies: outcome.synergyBundle.activeSynergies } as object },
+            ...outcome.slots.map((slot, i) => ({
+              sessionId: session.id, sequence: 3 + i, type: 'SLOT_RESOLVED',
+              payload: JSON.parse(JSON.stringify(slot)) as object,
+            })),
+            { sessionId: session.id, sequence: 3 + outcome.slots.length, type: 'BATTLE_ENDED', payload: { result: outcome.result, score: outcome.score } as object },
+          ],
+        })
+        await tx.battleSession.update({
+          where: { id: session.id },
+          data: {
+            state: 'COMPLETED',
+            result: outcome.result,
+            score: outcome.score as object,
+            synergyBundle: JSON.parse(JSON.stringify(outcome.synergyBundle)) as object,
+          },
+        })
+      })
+
+      return { sessionId: session.id, ...outcome }
+    } catch (err) {
+      // Falha pós-transição: devolve a sessão para AWAITING_POSITION para permitir retry (a regra de 1 posicionamento vale para submissões aceitas, não para falhas do servidor)
+      await this.prisma.battleSession.update({ where: { id: session.id }, data: { state: 'AWAITING_POSITION' } })
+      throw err
+    }
   }
 
   async getSession(sessionId: string) {
@@ -133,6 +143,7 @@ export class BattleSessionService {
     return safe
   }
 
+  // Pós-COMPLETED é deliberado expor seed e trainerSlots: o front renderiza o time adversário no resultado e a seed permite verificação de replay.
   async getResult(sessionId: string) {
     const session = await this.prisma.battleSession.findUnique({ where: { id: sessionId } })
     if (!session) throw new NotFoundException('Sessão não encontrada')
