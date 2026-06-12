@@ -5,19 +5,20 @@ import { mulberry32 } from '../utils/rng'
 
 interface PokemonRecord {
   id: number
-  nome: string
-  tipo1: string
-  tipo2: string | null
-  estagio: number
-  status_total: number
-  geracao: number
+  name: string
+  types: string[]
+  stats: { hp: number; atk: number; def: number; spAtk: number; spDef: number; speed: number }
+  bst: number
+  stage: number
+  generation: number
+  abilities: string[]
 }
 
 export interface BattleResult {
   winner: 'player' | 'leader'
   score: string
   eventLog: Array<Record<string, unknown>>
-  liderTeam: Array<{ id: number; nome: string }>
+  liderTeam: Array<{ id: number; name: string }>
 }
 
 export interface ResolveOptions {
@@ -56,7 +57,7 @@ export class BattleService {
 
     const { min, max } = BST_LIDER_POR_JORNADA[jornadaId] ?? { min: 300, max: 500 }
     const liderPool = (rawData as unknown as PokemonRecord[]).filter(
-      p => p.status_total >= min && p.status_total <= max,
+      p => p.bst >= min && p.bst <= max,
     )
     const liderTeam: PokemonRecord[] = []
     for (let i = 0; i < 6; i++) {
@@ -65,9 +66,9 @@ export class BattleService {
     }
 
     const playerBST = playerTeam.length > 0
-      ? playerTeam.reduce((s, p) => s + p.status_total, 0) / playerTeam.length
+      ? playerTeam.reduce((s, p) => s + p.bst, 0) / playerTeam.length
       : 0
-    const liderBST = liderTeam.reduce((s, p) => s + p.status_total, 0) / liderTeam.length
+    const liderBST = liderTeam.reduce((s, p) => s + p.bst, 0) / liderTeam.length
 
     const variancia = (rng() - 0.5) * 100
     const winner: 'player' | 'leader' = (playerBST + variancia) > liderBST ? 'player' : 'leader'
@@ -85,7 +86,7 @@ export class BattleService {
       winner,
       score,
       eventLog,
-      liderTeam: liderTeam.map(p => ({ id: p.id, nome: p.nome })),
+      liderTeam: liderTeam.map(p => ({ id: p.id, name: p.name })),
     }
   }
 }
