@@ -7,15 +7,7 @@ export class RedisService implements OnModuleDestroy {
   private readonly client: Redis
 
   constructor(private readonly config: ConfigService) {
-    this.client = new Redis(this.config.get<string>('REDIS_URL', 'redis://localhost:6379'), {
-      lazyConnect: true,
-      maxRetriesPerRequest: 0,
-      enableOfflineQueue: false,
-      retryStrategy: () => null,
-    })
-    this.client.on('error', () => {
-      // Redis indisponível — LeaderboardService degradado em dev local
-    })
+    this.client = new Redis(this.config.get<string>('REDIS_URL', 'redis://localhost:6379'))
   }
 
   async set(key: string, value: string, ttlSeconds: number): Promise<void> {

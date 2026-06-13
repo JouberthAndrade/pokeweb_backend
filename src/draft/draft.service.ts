@@ -5,12 +5,13 @@ import { mulberry32 } from '../utils/rng'
 
 export interface PokemonRecord {
   id: number
-  nome: string
-  geracao: number
-  tipo1: string
-  tipo2: string | null
-  estagio: number
-  status_total: number
+  name: string
+  types: string[]
+  stats: { hp: number; atk: number; def: number; spAtk: number; spDef: number; speed: number }
+  bst: number
+  stage: number
+  generation: number
+  abilities: string[]
 }
 
 interface BuildPoolOptions {
@@ -51,19 +52,19 @@ export class DraftService {
     const range = BST_POR_JORNADA[jornadaId] ?? { min: 300, max: 600 }
     const pool = POKEMON_DATA.filter(
       (p) =>
-        p.status_total >= range.min &&
-        p.status_total <= range.max &&
-        (!tipoBanido || (p.tipo1 !== tipoBanido && p.tipo2 !== tipoBanido)),
+        p.bst >= range.min &&
+        p.bst <= range.max &&
+        (!tipoBanido || !p.types.includes(tipoBanido)),
     )
 
     const cards: PokemonRecord[] = []
     for (let i = 0; i < 3; i++) {
       if (indicesTravados.includes(i) && cards[i] !== undefined) continue
-      const total = pool.reduce((acc, p) => acc + (PESOS[p.estagio] ?? 35), 0)
+      const total = pool.reduce((acc, p) => acc + (PESOS[p.stage] ?? 35), 0)
       let rand = rng() * total
       let chosen: PokemonRecord | undefined
       for (const pokemon of pool) {
-        rand -= PESOS[pokemon.estagio] ?? 35
+        rand -= PESOS[pokemon.stage] ?? 35
         if (rand <= 0) {
           chosen = pokemon
           break

@@ -44,9 +44,9 @@ describe('DraftService', () => {
 
   it('respeita tipo banido', async () => {
     const { seedId } = await seedService.criarSeed()
-    // Tipos no JSON são em português: 'Fogo', 'Água', 'Planta', etc.
-    const pool = await service.buildPool({ seedId, jornadaId: 1, tipoBanido: 'Fogo' })
-    const temFogo = pool.cards.some((c) => c.tipo1 === 'Fogo' || c.tipo2 === 'Fogo')
+    // Types in JSON are in English: 'Fire', 'Water', 'Grass', etc.
+    const pool = await service.buildPool({ seedId, jornadaId: 1, tipoBanido: 'Fire' })
+    const temFogo = pool.cards.some((c) => c.types.includes('Fire'))
     expect(temFogo).toBe(false)
   })
 
