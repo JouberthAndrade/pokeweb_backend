@@ -72,8 +72,22 @@ describe('selectBestMove', () => {
 
 describe('resolveSlot com struggle', () => {
   it('resolve um confronto mesmo sem golpes (sem crash) e é determinístico', () => {
-    const a = resolveSlot(1, mk(1, 90, []), mk(2, 80, []), noSyn, null, mulberry32(5));
-    const b = resolveSlot(1, mk(1, 90, []), mk(2, 80, []), noSyn, null, mulberry32(5));
+    const a = resolveSlot(
+      1,
+      mk(1, 90, []),
+      mk(2, 80, []),
+      noSyn,
+      null,
+      mulberry32(5),
+    );
+    const b = resolveSlot(
+      1,
+      mk(1, 90, []),
+      mk(2, 80, []),
+      noSyn,
+      null,
+      mulberry32(5),
+    );
     expect(['player', 'trainer']).toContain(a.winner);
     expect(a).toEqual(b);
   });

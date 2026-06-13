@@ -1,6 +1,6 @@
-import { Module } from '@nestjs/common'
-import { MovesService } from './moves.service'
-import { PokeapiClient } from './pokeapi.client'
+import { Module } from '@nestjs/common';
+import { MovesService } from './moves.service';
+import { PokeapiClient } from './pokeapi.client';
 
 // PrismaModule is @Global() — no need to import it here
 @Module({
