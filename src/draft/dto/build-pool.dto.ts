@@ -1,20 +1,28 @@
-import { IsUUID, IsOptional, IsString, IsArray, IsInt, Min, Max } from 'class-validator'
+import {
+  IsUUID,
+  IsOptional,
+  IsString,
+  IsArray,
+  IsInt,
+  Min,
+  Max,
+} from 'class-validator';
 
 export class BuildPoolDto {
   @IsUUID()
-  seedId!: string
+  seedId!: string;
 
   @IsOptional()
   @IsString()
-  tipoBanido?: string
+  tipoBanido?: string;
 
   @IsOptional()
   @IsArray()
   @IsInt({ each: true })
-  indicesTravados?: number[]
+  indicesTravados?: number[];
 
   @IsInt()
   @Min(1)
   @Max(10)
-  jornadaId!: number
+  jornadaId!: number;
 }

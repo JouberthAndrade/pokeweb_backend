@@ -1,24 +1,31 @@
-import { Injectable, BadRequestException } from '@nestjs/common'
-import { DraftSeedService } from './draft.seed.service'
-import * as rawData from '../data/pokemon.json'
-import { mulberry32 } from '../utils/rng'
+import { Injectable, BadRequestException } from '@nestjs/common';
+import { DraftSeedService } from './draft.seed.service';
+import * as rawData from '../data/pokemon.json';
+import { mulberry32 } from '../utils/rng';
 
 export interface PokemonRecord {
-  id: number
-  name: string
-  types: string[]
-  stats: { hp: number; atk: number; def: number; spAtk: number; spDef: number; speed: number }
-  bst: number
-  stage: number
-  generation: number
-  abilities: string[]
+  id: number;
+  name: string;
+  types: string[];
+  stats: {
+    hp: number;
+    atk: number;
+    def: number;
+    spAtk: number;
+    spDef: number;
+    speed: number;
+  };
+  bst: number;
+  stage: number;
+  generation: number;
+  abilities: string[];
 }
 
 interface BuildPoolOptions {
-  seedId: string
-  jornadaId: number
-  tipoBanido?: string
-  indicesTravados?: number[]
+  seedId: string;
+  jornadaId: number;
+  tipoBanido?: string;
+  indicesTravados?: number[];
 }
 
 const BST_POR_JORNADA: Record<number, { min: number; max: number }> = {
@@ -30,49 +37,49 @@ const BST_POR_JORNADA: Record<number, { min: number; max: number }> = {
   6: { min: 460, max: 620 },
   7: { min: 490, max: 650 },
   8: { min: 500, max: 680 },
-}
+};
 
-const PESOS: Record<number, number> = { 1: 50, 2: 35, 3: 15 }
+const PESOS: Record<number, number> = { 1: 50, 2: 35, 3: 15 };
 
-const POKEMON_DATA = rawData as unknown as PokemonRecord[]
+const POKEMON_DATA = rawData as unknown as PokemonRecord[];
 
 @Injectable()
 export class DraftService {
   constructor(private readonly seedService: DraftSeedService) {}
 
   async buildPool(opts: BuildPoolOptions): Promise<{ cards: PokemonRecord[] }> {
-    const { seedId, jornadaId, tipoBanido, indicesTravados = [] } = opts
+    const { seedId, jornadaId, tipoBanido, indicesTravados = [] } = opts;
 
-    const seed = await this.seedService.recuperarSeed(seedId)
-    if (!seed) throw new BadRequestException('Seed inválida ou expirada')
+    const seed = await this.seedService.recuperarSeed(seedId);
+    if (!seed) throw new BadRequestException('Seed inválida ou expirada');
 
-    const seedInt = parseInt(seed.replace(/-/g, '').slice(0, 8), 16)
-    const rng = mulberry32(seedInt)
+    const seedInt = parseInt(seed.replace(/-/g, '').slice(0, 8), 16);
+    const rng = mulberry32(seedInt);
 
-    const range = BST_POR_JORNADA[jornadaId] ?? { min: 300, max: 600 }
+    const range = BST_POR_JORNADA[jornadaId] ?? { min: 300, max: 600 };
     const pool = POKEMON_DATA.filter(
       (p) =>
         p.bst >= range.min &&
         p.bst <= range.max &&
         (!tipoBanido || !p.types.includes(tipoBanido)),
-    )
+    );
 
-    const cards: PokemonRecord[] = []
+    const cards: PokemonRecord[] = [];
     for (let i = 0; i < 3; i++) {
-      if (indicesTravados.includes(i) && cards[i] !== undefined) continue
-      const total = pool.reduce((acc, p) => acc + (PESOS[p.stage] ?? 35), 0)
-      let rand = rng() * total
-      let chosen: PokemonRecord | undefined
+      if (indicesTravados.includes(i) && cards[i] !== undefined) continue;
+      const total = pool.reduce((acc, p) => acc + (PESOS[p.stage] ?? 35), 0);
+      let rand = rng() * total;
+      let chosen: PokemonRecord | undefined;
       for (const pokemon of pool) {
-        rand -= PESOS[pokemon.stage] ?? 35
+        rand -= PESOS[pokemon.stage] ?? 35;
         if (rand <= 0) {
-          chosen = pokemon
-          break
+          chosen = pokemon;
+          break;
         }
       }
-      if (chosen !== undefined) cards.push(chosen)
+      if (chosen !== undefined) cards.push(chosen);
     }
 
-    return { cards }
+    return { cards };
   }
 }
