@@ -1,5 +1,11 @@
-import { Injectable } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { RedisService } from '../redis/redis.service';
+import { PrismaService } from '../prisma/prisma.service';
 
 function getChaveSemanal(): string {
   const agora = new Date();
@@ -14,10 +20,26 @@ function getChaveSemanal(): string {
 
 @Injectable()
 export class LeaderboardService {
-  constructor(private readonly redis: RedisService) {}
+  constructor(
+    private readonly redis: RedisService,
+    private readonly prisma: PrismaService,
+  ) {}
 
-  async registrarVitoria(userId: string, pontuacao: number): Promise<void> {
-    await this.redis.zAdd(getChaveSemanal(), pontuacao, userId);
+  async registrarVitoria(userId: string, sessionId: string): Promise<void> {
+    const session = await this.prisma.battleSession.findUnique({
+      where: { id: sessionId },
+    });
+    if (!session) throw new NotFoundException('Sessão não encontrada');
+    if (session.userId !== userId)
+      throw new ForbiddenException('Sessão de outro jogador');
+    if (session.state !== 'COMPLETED' || session.result !== 'PLAYER_WIN')
+      throw new ConflictException('Sessão não é uma vitória concluída');
+
+    const score = session.score as { player?: number; trainer?: number } | null;
+    if (!score || typeof score.player !== 'number') {
+      throw new ConflictException('Sessão sem pontuação válida');
+    }
+    await this.redis.zAdd(getChaveSemanal(), score.player, userId);
   }
 
   async getTop10Semanal(): Promise<Array<{ userId: string; score: number }>> {
