@@ -21,6 +21,6 @@ export class LeaderboardController {
   @Post('victory')
   @HttpCode(HttpStatus.OK)
   async registrar(@Body() body: RegistrarVitoriaDto): Promise<void> {
-    return this.service.registrarVitoria(body.userId, body.pontuacao);
+    return this.service.registrarVitoria(body.userId, body.sessionId);
   }
 }

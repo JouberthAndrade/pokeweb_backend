@@ -1,10 +1,9 @@
-import { IsString, IsInt, Min } from 'class-validator';
+import { IsString, IsUUID } from 'class-validator';
 
 export class RegistrarVitoriaDto {
   @IsString()
   userId!: string;
 
-  @IsInt()
-  @Min(0)
-  pontuacao!: number;
+  @IsUUID()
+  sessionId!: string;
 }
