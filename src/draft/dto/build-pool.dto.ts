@@ -25,4 +25,14 @@ export class BuildPoolDto {
   @Min(1)
   @Max(10)
   jornadaId!: number;
+
+  @IsInt()
+  @Min(1)
+  @Max(5)
+  rodada!: number;
+
+  @IsOptional()
+  @IsArray()
+  @IsInt({ each: true })
+  playerLockedIds?: number[];
 }

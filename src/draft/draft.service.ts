@@ -24,8 +24,10 @@ export interface PokemonRecord {
 interface BuildPoolOptions {
   seedId: string;
   jornadaId: number;
+  rodada: number;
   tipoBanido?: string;
   indicesTravados?: number[];
+  playerLockedIds?: number[];
 }
 
 const BST_POR_JORNADA: Record<number, { min: number; max: number }> = {
@@ -41,19 +43,23 @@ const BST_POR_JORNADA: Record<number, { min: number; max: number }> = {
 
 const PESOS: Record<number, number> = { 1: 50, 2: 35, 3: 15 };
 
-const POKEMON_DATA = rawData as unknown as PokemonRecord[];
+const POKEMON_DATA: PokemonRecord[] = (() => {
+  const raw = rawData as unknown as PokemonRecord[] | { default: PokemonRecord[] };
+  return Array.isArray(raw) ? raw : raw.default;
+})();
 
 @Injectable()
 export class DraftService {
   constructor(private readonly seedService: DraftSeedService) {}
 
   async buildPool(opts: BuildPoolOptions): Promise<{ cards: PokemonRecord[] }> {
-    const { seedId, jornadaId, tipoBanido, indicesTravados = [] } = opts;
+    const { seedId, jornadaId, rodada, tipoBanido, indicesTravados = [], playerLockedIds = [] } = opts;
 
     const seed = await this.seedService.recuperarSeed(seedId);
     if (!seed) throw new BadRequestException('Seed inválida ou expirada');
 
-    const seedInt = parseInt(seed.replace(/-/g, '').slice(0, 8), 16);
+    const base = parseInt(seed.replace(/-/g, '').slice(0, 8), 16);
+    const seedInt = (base * 31 + rodada) >>> 0;
     const rng = mulberry32(seedInt);
 
     const range = BST_POR_JORNADA[jornadaId] ?? { min: 300, max: 600 };
@@ -66,7 +72,17 @@ export class DraftService {
 
     const cards: PokemonRecord[] = [];
     for (let i = 0; i < 3; i++) {
-      if (indicesTravados.includes(i) && cards[i] !== undefined) continue;
+      // `indicesTravados` and `playerLockedIds` are positionally aligned by the caller:
+      // indicesTravados[n] names a slot index; playerLockedIds[slotIndex] holds the locked id
+      // for that slot. A missing playerLockedIds[i] (undefined) safely falls through to a
+      // fresh weighted pick, so callers need not fill every position.
+      if (indicesTravados.includes(i) && playerLockedIds[i] !== undefined) {
+        const travado = POKEMON_DATA.find((p) => p.id === playerLockedIds[i]);
+        if (travado) {
+          cards.push(travado);
+          continue;
+        }
+      }
       const total = pool.reduce((acc, p) => acc + (PESOS[p.stage] ?? 35), 0);
       let rand = rng() * total;
       let chosen: PokemonRecord | undefined;

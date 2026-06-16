@@ -1,0 +1,47 @@
+import { DraftService } from './draft.service';
+import { DraftSeedService } from './draft.seed.service';
+
+describe('DraftService.buildPool — determinismo por rodada', () => {
+  const SEED = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+  function makeService(): DraftService {
+    const seedService = {
+      recuperarSeed: jest.fn().mockResolvedValue(SEED),
+    } as unknown as DraftSeedService;
+    return new DraftService(seedService);
+  }
+
+  it('mesma (seed, rodada) produz as mesmas cartas', async () => {
+    const a = await makeService().buildPool({ seedId: 's', jornadaId: 1, rodada: 1 });
+    const b = await makeService().buildPool({ seedId: 's', jornadaId: 1, rodada: 1 });
+    expect(a.cards.map(c => c.id)).toEqual(b.cards.map(c => c.id));
+  });
+
+  it('rodadas diferentes produzem cartas diferentes', async () => {
+    const r1 = await makeService().buildPool({ seedId: 's', jornadaId: 1, rodada: 1 });
+    const r2 = await makeService().buildPool({ seedId: 's', jornadaId: 1, rodada: 2 });
+    expect(r1.cards.map(c => c.id)).not.toEqual(r2.cards.map(c => c.id));
+  });
+
+  it('slot travado é preservado na rodada seguinte', async () => {
+    const first = (await makeService().buildPool({ seedId: 's', jornadaId: 1, rodada: 1 })).cards[0].id;
+    const result = await makeService().buildPool({
+      seedId: 's',
+      jornadaId: 1,
+      rodada: 2,
+      indicesTravados: [0],
+      playerLockedIds: [first],
+    });
+    expect(result.cards[0].id).toBe(first);
+  });
+
+  it('playerLockedIds vazio com slot travado não lança erro e retorna 3 cartas', async () => {
+    const result = await makeService().buildPool({
+      seedId: 's',
+      jornadaId: 1,
+      rodada: 1,
+      indicesTravados: [0],
+      playerLockedIds: [],
+    });
+    expect(result.cards.length).toBe(3);
+  });
+});
