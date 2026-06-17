@@ -45,6 +45,17 @@ export class BattleSessionService {
     ) {
       throw new BadRequestException('Draft deve conter 5 Pokémon distintos');
     }
+
+    // Modo convidado: o userId é um UUID anônimo do dispositivo, sem registro
+    // prévio. BattleSession.userId tem FK obrigatória para User, então garantimos
+    // o User antes de criar a sessão. Forward-compatible com OAuth: se o usuário
+    // já existir (login real), o update vazio é no-op.
+    await this.prisma.user.upsert({
+      where: { id: input.userId },
+      update: {},
+      create: { id: input.userId, guestId: input.userId },
+    });
+
     const seed = randomUUID();
     const teamRng = mulberry32(seedToInt(seed) + 1);
     const trainerTeam = generateTrainerTeam(
