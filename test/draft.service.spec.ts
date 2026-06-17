@@ -31,14 +31,14 @@ describe('DraftService', () => {
 
   it('retorna 3 cartas para uma seed válida', async () => {
     const { seedId } = await seedService.criarSeed();
-    const pool = await service.buildPool({ seedId, jornadaId: 1 });
+    const pool = await service.buildPool({ seedId, jornadaId: 1, rodada: 1 });
     expect(pool.cards.length).toBe(3);
   });
 
   it('mesma seed + mesmos parâmetros = mesmo resultado (determinístico)', async () => {
     const { seedId } = await seedService.criarSeed();
-    const pool1 = await service.buildPool({ seedId, jornadaId: 1 });
-    const pool2 = await service.buildPool({ seedId, jornadaId: 1 });
+    const pool1 = await service.buildPool({ seedId, jornadaId: 1, rodada: 1 });
+    const pool2 = await service.buildPool({ seedId, jornadaId: 1, rodada: 1 });
     expect(pool1.cards.map((c) => c.id)).toEqual(pool2.cards.map((c) => c.id));
   });
 
@@ -48,6 +48,7 @@ describe('DraftService', () => {
     const pool = await service.buildPool({
       seedId,
       jornadaId: 1,
+      rodada: 1,
       tipoBanido: 'Fire',
     });
     const temFogo = pool.cards.some((c) => c.types.includes('Fire'));
@@ -56,7 +57,7 @@ describe('DraftService', () => {
 
   it('seed expirada retorna erro', async () => {
     await expect(
-      service.buildPool({ seedId: 'nao-existe', jornadaId: 1 }),
+      service.buildPool({ seedId: 'nao-existe', jornadaId: 1, rodada: 1 }),
     ).rejects.toThrow('Seed inválida ou expirada');
   });
 });
