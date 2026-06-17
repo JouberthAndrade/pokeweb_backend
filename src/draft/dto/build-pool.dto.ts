@@ -35,4 +35,9 @@ export class BuildPoolDto {
   @IsArray()
   @IsInt({ each: true })
   playerLockedIds?: number[];
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  reroll?: number;
 }

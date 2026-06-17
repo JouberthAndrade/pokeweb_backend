@@ -28,6 +28,10 @@ interface BuildPoolOptions {
   tipoBanido?: string;
   indicesTravados?: number[];
   playerLockedIds?: number[];
+  // Contador de rerolls da MESMA rodada. Cada valor produz uma mão diferente,
+  // mantendo determinismo (mesma seed+rodada+reroll → mesmas cartas). reroll=0
+  // (padrão) preserva o resultado original da rodada.
+  reroll?: number;
 }
 
 const BST_POR_JORNADA: Record<number, { min: number; max: number }> = {
@@ -53,13 +57,15 @@ export class DraftService {
   constructor(private readonly seedService: DraftSeedService) {}
 
   async buildPool(opts: BuildPoolOptions): Promise<{ cards: PokemonRecord[] }> {
-    const { seedId, jornadaId, rodada, tipoBanido, indicesTravados = [], playerLockedIds = [] } = opts;
+    const { seedId, jornadaId, rodada, tipoBanido, indicesTravados = [], playerLockedIds = [], reroll = 0 } = opts;
 
     const seed = await this.seedService.recuperarSeed(seedId);
     if (!seed) throw new BadRequestException('Seed inválida ou expirada');
 
     const base = parseInt(seed.replace(/-/g, '').slice(0, 8), 16);
-    const seedInt = (base * 31 + rodada) >>> 0;
+    // O termo de reroll usa a constante de Knuth (golden ratio) para espalhar o
+    // nonce pelo espaço de 32 bits; reroll=0 colapsa para a fórmula original.
+    const seedInt = (base * 31 + rodada + reroll * 0x9e3779b1) >>> 0;
     const rng = mulberry32(seedInt);
 
     const range = BST_POR_JORNADA[jornadaId] ?? { min: 300, max: 600 };
