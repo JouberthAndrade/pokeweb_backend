@@ -18,6 +18,9 @@ import { generateTrainerTeam } from './trainer-team';
 
 const SESSION_TTL_MS = 10 * 60 * 1000;
 
+// Até esta liga (inclusive) o time do oponente é revelado no posicionamento.
+const REVELAR_TIME_ATE_LIGA = 2;
+
 export interface CreateSessionInput {
   userId: string;
   leagueId: number;
@@ -89,12 +92,17 @@ export class BattleSessionService {
       return created;
     });
 
-    // trainerSlots NÃO são expostos — o jogador só vê tema/quantidade (PRD US-2.1)
+    // Ligas iniciantes (1–2): experiência guiada — o time do oponente é revelado
+    // antes da luta (o front oculta apenas o último). Ligas 3+: anti-manipulação,
+    // só tema/quantidade visíveis (PRD US-2.1). Como o placar do leaderboard deriva
+    // de session.score (servidor), revelar o time não habilita manipulação.
+    const revelarTime = input.leagueId <= REVELAR_TIME_ATE_LIGA;
     return {
       sessionId: session.id,
       state: session.state,
       expiresAt: session.expiresAt,
       trainerThemeTypes: [...new Set(trainerTeam.map((p) => p.types[0]))],
+      trainerTeamIds: revelarTime ? trainerTeam.map((p) => p.id) : null,
     };
   }
 

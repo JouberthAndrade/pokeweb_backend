@@ -36,6 +36,9 @@ function buildPrisma(session: unknown) {
     },
   };
   const prisma = {
+    user: {
+      upsert: jest.fn().mockResolvedValue(undefined),
+    },
     battleSession: {
       findUnique: jest.fn().mockResolvedValue(session),
       update: jest
@@ -198,5 +201,50 @@ describe('BattleSessionService.create', () => {
     expect(r.trainerThemeTypes.length).toBeGreaterThan(0);
     expect(r).not.toHaveProperty('trainerSlots');
     expect(r).not.toHaveProperty('seed');
+  });
+
+  it('ligas 1–2 revelam o time do oponente (trainerTeamIds com 5 ids)', async () => {
+    const { prisma } = buildPrisma(baseSession);
+    const svc = new BattleSessionService(prisma, resolverStub);
+    for (const leagueId of [1, 2]) {
+      const r = await svc.create({
+        userId: 'u1',
+        leagueId,
+        stage: 1,
+        draftPokemonIds: [1, 4, 7, 10, 13],
+      });
+      expect(r.trainerTeamIds).toHaveLength(5);
+      expect(r.trainerTeamIds!.every((id) => typeof id === 'number')).toBe(true);
+    }
+  });
+
+  it('ligas 3+ ocultam o time do oponente (trainerTeamIds null)', async () => {
+    const { prisma } = buildPrisma(baseSession);
+    const svc = new BattleSessionService(prisma, resolverStub);
+    for (const leagueId of [3, 4]) {
+      const r = await svc.create({
+        userId: 'u1',
+        leagueId,
+        stage: 1,
+        draftPokemonIds: [1, 4, 7, 10, 13],
+      });
+      expect(r.trainerTeamIds).toBeNull();
+    }
+  });
+
+  it('garante o User antes de criar a sessão (FK do modo convidado)', async () => {
+    const { prisma } = buildPrisma(baseSession);
+    const svc = new BattleSessionService(prisma, resolverStub);
+    await svc.create({
+      userId: 'guest-uuid',
+      leagueId: 1,
+      stage: 1,
+      draftPokemonIds: [1, 4, 7, 10, 13],
+    });
+    // eslint-disable-next-line @typescript-eslint/unbound-method
+    const upsert = prisma.user.upsert as jest.Mock;
+    expect(upsert).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'guest-uuid' } }),
+    );
   });
 });
