@@ -44,4 +44,20 @@ describe('DraftService.buildPool — determinismo por rodada', () => {
     });
     expect(result.cards.length).toBe(3);
   });
+
+  it('nunca repete um Pokémon na mesma mão (incl. carta travada)', async () => {
+    // Trava o id do slot 0 e confirma que ele não reaparece nos slots sorteados.
+    const first = (await makeService().buildPool({ seedId: 's', jornadaId: 1, rodada: 1 })).cards[0].id;
+    for (let rodada = 1; rodada <= 5; rodada++) {
+      const { cards } = await makeService().buildPool({
+        seedId: 's',
+        jornadaId: 1,
+        rodada,
+        indicesTravados: [0],
+        playerLockedIds: [first],
+      });
+      const ids = cards.map((c) => c.id);
+      expect(new Set(ids).size).toBe(ids.length); // sem duplicatas
+    }
+  });
 });

@@ -71,6 +71,9 @@ export class DraftService {
     );
 
     const cards: PokemonRecord[] = [];
+    // Ids já presentes na mão (travados + já sorteados) — evita carta duplicada,
+    // que faria o time final ter ids repetidos e o backend rejeitar a sessão.
+    const usados = new Set<number>();
     for (let i = 0; i < 3; i++) {
       // `indicesTravados` and `playerLockedIds` are positionally aligned by the caller:
       // indicesTravados[n] names a slot index; playerLockedIds[slotIndex] holds the locked id
@@ -80,20 +83,29 @@ export class DraftService {
         const travado = POKEMON_DATA.find((p) => p.id === playerLockedIds[i]);
         if (travado) {
           cards.push(travado);
+          usados.add(travado.id);
           continue;
         }
       }
-      const total = pool.reduce((acc, p) => acc + (PESOS[p.stage] ?? 35), 0);
+      const candidatos = pool.filter((p) => !usados.has(p.id));
+      if (candidatos.length === 0) {
+        throw new BadRequestException(
+          'Pool insuficiente para montar a rodada (ajuste BST/tipo banido)',
+        );
+      }
+      const total = candidatos.reduce((acc, p) => acc + (PESOS[p.stage] ?? 35), 0);
       let rand = rng() * total;
-      let chosen: PokemonRecord | undefined;
-      for (const pokemon of pool) {
+      // fallback para a última carta cobre erros de arredondamento de ponto flutuante
+      let chosen: PokemonRecord = candidatos[candidatos.length - 1];
+      for (const pokemon of candidatos) {
         rand -= PESOS[pokemon.stage] ?? 35;
         if (rand <= 0) {
           chosen = pokemon;
           break;
         }
       }
-      if (chosen !== undefined) cards.push(chosen);
+      cards.push(chosen);
+      usados.add(chosen.id);
     }
 
     return { cards };
